@@ -31,6 +31,81 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
   animation: btw-pop 0.18s ease-out;
 }
 [data-btw-popup][data-hidden] { display: none !important; }
+/* ---------- Markdown 渲染（弹层与侧栏共用） ---------- */
+.btw-md, .btw-answer.btw-md, .btw-detail-answer.btw-md { white-space: normal; }
+.btw-md > *:first-child { margin-top: 0 !important; }
+.btw-md > *:last-child { margin-bottom: 0 !important; }
+.btw-md p { margin: 0 0 8px; }
+.btw-md h1, .btw-md h2, .btw-md h3, .btw-md h4, .btw-md h5, .btw-md h6 {
+  margin: 12px 0 6px; line-height: 1.4; font-weight: 600;
+}
+.btw-md h1 { font-size: 18px; }
+.btw-md h2 { font-size: 16.5px; }
+.btw-md h3 { font-size: 15.5px; }
+.btw-md h4 { font-size: 15px; }
+.btw-md h5 { font-size: 14.5px; }
+.btw-md h6 { font-size: 14px; color: var(--dsw-alias-label-secondary, #5b6068); }
+.btw-md ul, .btw-md ol { margin: 4px 0 8px; padding-left: 20px; }
+.btw-md li { margin: 2px 0; }
+.btw-md li p { margin: 0; }
+.btw-md code {
+  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  background: var(--dsw-alias-bg-layer-2, #f2f4f7);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.btw-md .btw-md-pre {
+  position: relative;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2, #f6f7f9);
+  border: 0.5px solid var(--dsw-alias-border-l3, #ebedf0);
+  overflow: auto;
+}
+.btw-md .btw-md-code {
+  background: none;
+  padding: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre;
+}
+.btw-md .btw-md-lang {
+  float: right;
+  margin-left: 8px;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary, #8a919b);
+  text-transform: lowercase;
+}
+.btw-md blockquote {
+  margin: 8px 0;
+  padding: 4px 10px;
+  border-left: 3px solid var(--dsw-alias-border-l2, #d7dce2);
+  background: var(--dsw-alias-bg-layer-2, #fafbfc);
+  border-radius: 0 8px 8px 0;
+  color: var(--dsw-alias-label-secondary, #5b6068);
+}
+.btw-md hr { border: none; border-top: 0.5px solid var(--dsw-alias-border-l3, #ebedf0); margin: 10px 0; }
+.btw-md a { color: var(--dsw-alias-state-business-primary, #2f6fed); text-decoration: underline; text-underline-offset: 2px; }
+.btw-md table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 12.5px;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.btw-md th, .btw-md td {
+  border: 0.5px solid var(--dsw-alias-border-l3, #ebedf0);
+  padding: 5px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.btw-md th { background: var(--dsw-alias-bg-layer-2, #f6f7f9); font-weight: 600; }
+.btw-md del { color: var(--dsw-alias-label-tertiary, #8a919b); }
+
 .btw-card {
   width: 100%;
   border: 0.5px solid var(--dsw-alias-border-l2, #d7dce2);
@@ -616,6 +691,214 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 	}
 
 	/* ------------------------------------------------------------------ *
+	 * 轻量 Markdown 渲染（零依赖，不用 innerHTML）：
+	 * 与正式会话里的回答保持一致的可读性 —— 标题、列表、代码块、引用、
+	 * 表格、加粗/斜体/删除线、行内代码、链接、自动链接、换行。
+	 * ------------------------------------------------------------------ */
+	function isBlockStart(line) {
+		return /^\s*(#{1,6}\s|```|~~~|>|\||([-*+]|\d+[.)])\s)/.test(line) || /^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line);
+	}
+
+	function renderInline(text, keyPrefix) {
+		const out = [];
+		let buffer = '';
+		let index = 0;
+		let key = 0;
+		const flush = () => {
+			if (buffer) { out.push(buffer); buffer = ''; }
+		};
+		const pushNode = node => { flush(); out.push(node); };
+		while (index < text.length) {
+			const rest = text.slice(index);
+			let match;
+			if (rest.startsWith('`')) {
+				const end = rest.indexOf('`', 1);
+				if (end > 0) {
+					pushNode(h('code', { key: keyPrefix + '-c' + key++ }, rest.slice(1, end)));
+					index += end + 1;
+					continue;
+				}
+			}
+			if ((match = /^\*\*([^*]+)\*\*/.exec(rest))) {
+				pushNode(h('strong', { key: keyPrefix + '-b' + key++ }, match[1]));
+				index += match[0].length;
+				continue;
+			}
+			if ((match = /^__([^_]+)__/.exec(rest))) {
+				pushNode(h('strong', { key: keyPrefix + '-b' + key++ }, match[1]));
+				index += match[0].length;
+				continue;
+			}
+			if ((match = /^~~([^~]+)~~/.exec(rest))) {
+				pushNode(h('del', { key: keyPrefix + '-d' + key++ }, match[1]));
+				index += match[0].length;
+				continue;
+			}
+			if ((match = /^\*([^*\n]+)\*/.exec(rest))) {
+				pushNode(h('em', { key: keyPrefix + '-i' + key++ }, match[1]));
+				index += match[0].length;
+				continue;
+			}
+			if ((match = /^_([^_\n]+)_/.exec(rest))) {
+				pushNode(h('em', { key: keyPrefix + '-i' + key++ }, match[1]));
+				index += match[0].length;
+				continue;
+			}
+			if ((match = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest))) {
+				pushNode(h('a', {
+					key: keyPrefix + '-a' + key++,
+					href: match[2],
+					target: '_blank',
+					rel: 'noreferrer noopener',
+				}, match[1]));
+				index += match[0].length;
+				continue;
+			}
+			if ((match = /^https?:\/\/[^\s<>()]+/.exec(rest))) {
+				pushNode(h('a', {
+					key: keyPrefix + '-a' + key++,
+					href: match[0],
+					target: '_blank',
+					rel: 'noreferrer noopener',
+				}, match[0]));
+				index += match[0].length;
+				continue;
+			}
+			buffer += text[index];
+			index += 1;
+		}
+		flush();
+		return out;
+	}
+
+	function renderTextWithBreaks(text, keyPrefix) {
+		const parts = String(text).split('\n');
+		const nodes = [];
+		parts.forEach((part, partIndex) => {
+			if (partIndex > 0) nodes.push(h('br', { key: keyPrefix + '-br' + partIndex }));
+			const inline = renderInline(part, keyPrefix + '-' + partIndex);
+			for (const node of inline) nodes.push(node);
+		});
+		return nodes;
+	}
+
+	function renderMarkdownBlocks(source) {
+		const lines = String(source === undefined || source === null ? '' : source).replace(/\r\n?/g, '\n').split('\n');
+		const blocks = [];
+		let cursor = 0;
+		let blockKey = 0;
+		while (cursor < lines.length) {
+			const line = lines[cursor];
+			if (!line.trim()) { cursor += 1; continue; }
+
+			const fence = /^\s*(```+|~~~+)\s*([A-Za-z0-9_+.#-]*)\s*$/.exec(line);
+			if (fence) {
+				const marker = fence[1];
+				const lang = fence[2] || '';
+				const body = [];
+				cursor += 1;
+				while (cursor < lines.length && !new RegExp('^\\s*' + marker[0] + '{3,}\\s*$').test(lines[cursor])) {
+					body.push(lines[cursor]);
+					cursor += 1;
+				}
+				cursor += 1;
+				const list = [h('pre', { key: 'md-pre' + blockKey, className: 'btw-md-pre' }, [
+					lang ? h('div', { key: 'md-lang', className: 'btw-md-lang' }, lang) : null,
+					h('code', { key: 'md-code', className: 'btw-md-code' }, body.join('\n')),
+				])];
+				blocks.push(list);
+				blockKey += 1;
+				continue;
+			}
+
+			const heading = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+			if (heading) {
+				const level = Math.min(6, heading[1].length);
+				blocks.push([h('h' + level, { key: 'md-h' + blockKey }, renderInline(heading[2], 'h' + blockKey))]);
+				blockKey += 1;
+				cursor += 1;
+				continue;
+			}
+
+			if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) {
+				blocks.push([h('hr', { key: 'md-hr' + blockKey })]);
+				blockKey += 1;
+				cursor += 1;
+				continue;
+			}
+
+			if (/^\s*>/.test(line)) {
+				const quote = [];
+				while (cursor < lines.length && /^\s*>/.test(lines[cursor])) {
+					quote.push(lines[cursor].replace(/^\s*>\s?/, ''));
+					cursor += 1;
+				}
+				blocks.push([h('blockquote', { key: 'md-bq' + blockKey }, renderTextWithBreaks(quote.join('\n'), 'bq' + blockKey))]);
+				blockKey += 1;
+				continue;
+			}
+
+			if (/^\s*\|.*\|\s*$/.test(line) && cursor + 1 < lines.length && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[cursor + 1])) {
+				const splitRow = row => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim());
+				const headerCells = splitRow(line);
+				cursor += 2;
+				const rows = [];
+				while (cursor < lines.length && /^\s*\|.*\|\s*$/.test(lines[cursor])) {
+					rows.push(splitRow(lines[cursor]));
+					cursor += 1;
+				}
+				blocks.push([h('table', { key: 'md-t' + blockKey, className: 'btw-md-table' }, [
+					h('thead', { key: 'md-thead' }, [h('tr', { key: 'md-hrow' }, headerCells.map((cell, cellIndex) => h('th', { key: 'md-th' + cellIndex }, renderInline(cell, 'th' + cellIndex))))]),
+					h('tbody', { key: 'md-tbody' }, rows.map((row, rowIndex) => h('tr', { key: 'md-tr' + rowIndex }, row.map((cell, cellIndex) => h('td', { key: 'md-td' + cellIndex }, renderInline(cell, 'td' + rowIndex + '-' + cellIndex)))))),
+				])]);
+				blockKey += 1;
+				continue;
+			}
+
+			const listMatch = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line);
+			if (listMatch) {
+				const ordered = /^\d/.test(listMatch[2]);
+				const baseIndent = listMatch[1].length;
+				const items = [];
+				while (cursor < lines.length) {
+					const itemLine = lines[cursor];
+					const itemMatch = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(itemLine);
+					if (!itemMatch) {
+						if (itemLine.trim() && itemLine.search(/\S/) >= baseIndent + 2) {
+							if (items.length > 0) items[items.length - 1] += '\n' + itemLine.trim();
+							cursor += 1;
+							continue;
+						}
+						break;
+					}
+					items.push(itemMatch[3]);
+					cursor += 1;
+				}
+				blocks.push([ordered
+					? h('ol', { key: 'md-ol' + blockKey }, items.map((item, itemIndex) => h('li', { key: 'md-li' + itemIndex }, renderTextWithBreaks(item, 'li' + blockKey + '-' + itemIndex))))
+					: h('ul', { key: 'md-ul' + blockKey }, items.map((item, itemIndex) => h('li', { key: 'md-li' + itemIndex }, renderTextWithBreaks(item, 'li' + blockKey + '-' + itemIndex))))]);
+				blockKey += 1;
+				continue;
+			}
+
+			const paragraph = [];
+			while (cursor < lines.length && lines[cursor].trim() && !(paragraph.length > 0 && isBlockStart(lines[cursor]))) {
+				paragraph.push(lines[cursor]);
+				cursor += 1;
+			}
+			blocks.push([h('p', { key: 'md-p' + blockKey }, renderTextWithBreaks(paragraph.join('\n'), 'p' + blockKey))]);
+			blockKey += 1;
+		}
+		return blocks;
+	}
+
+	/** 与正式会话一致：答案按 Markdown 渲染，而不是把源码原样铺出来。 */
+	function Markdown({ text, className }) {
+		const blocks = useMemo(() => renderMarkdownBlocks(text), [text]);
+		return h('div', { className: className || 'btw-md' }, blocks);
+	}
+
+	/* ------------------------------------------------------------------ *
 	 * 弹出层
 	 * ------------------------------------------------------------------ */
 	function BtwPopup({ sessionId }) {
@@ -706,7 +989,7 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 							h('div', { className: 'btw-shimmer w-70' }),
 						])
 						: null,
-					!state.pending && state.answer ? h('div', { className: 'btw-answer' }, state.answer) : null,
+					!state.pending && state.answer ? h(Markdown, { text: state.answer, className: 'btw-answer btw-md' }) : null,
 					state.error ? h('div', { className: 'btw-error' }, state.error) : null,
 				]),
 				h('div', { className: 'btw-footer' }, [
@@ -850,7 +1133,9 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 						h('div', { className: 'btw-detail-note' }, selected.note || '（无提问内容）'),
 						selected.error
 							? h('div', { className: 'btw-error' }, selected.error)
-							: h('div', { className: 'btw-detail-answer' }, selected.answer || '（无回答）'),
+							: (selected.answer
+								? h(Markdown, { text: selected.answer, className: 'btw-detail-answer btw-md' })
+								: h('div', { className: 'btw-detail-answer' }, '（无回答）')),
 					]),
 				]),
 			]);
