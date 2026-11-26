@@ -137,6 +137,45 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
   letter-spacing: -0.01em;
 }
 .btw-subtitle { color: var(--dsw-alias-label-tertiary, #717882); font-size: 11.5px; line-height: 15px; }
+.btw-grip {
+  color: var(--dsw-alias-label-tertiary, #8a919b);
+  font-size: 12px; line-height: 1;
+  letter-spacing: -2px;
+  user-select: none;
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+[data-btw-popup][data-dragging] { cursor: grabbing; }
+[data-btw-popup][data-dragging] * { user-select: none; }
+[data-btw-popup][data-collapsed] { width: auto; max-width: min(360px, calc(100vw - 24px)); }
+.btw-mini {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 8px;
+  border-radius: 999px;
+  touch-action: none;
+}
+.btw-mini .btw-whale-mini { width: 18px; height: 18px; background: transparent; }
+.btw-mini .btw-whale-mini svg { width: 14px; height: 14px; }
+.btw-mini-main {
+  display: flex; align-items: center; gap: 6px;
+  min-width: 0;
+  border: none; background: none; cursor: pointer;
+  padding: 2px;
+  color: inherit;
+}
+.btw-mini-title {
+  font: 600 12.5px/16px var(--dsw-font-family, system-ui);
+  color: var(--dsw-alias-label-primary, #1a1a1a);
+  flex-shrink: 0;
+}
+.btw-mini-text {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary, #8a919b);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 190px;
+}
 .btw-close {
   margin-left: auto;
   flex-shrink: 0;
@@ -901,11 +940,55 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 	/* ------------------------------------------------------------------ *
 	 * 弹出层
 	 * ------------------------------------------------------------------ */
+	/* ------------------------------------------------------------------ *
+	 * 弹层位置 / 折叠状态：本地持久化，拖动过就记住坐标，支持缩成一行
+	 * ------------------------------------------------------------------ */
+	const UI_KEY = 'dsh-btw-lite:ui:v1';
+
+	function readUi() {
+		try {
+			const raw = window.localStorage.getItem(UI_KEY);
+			const parsed = raw ? JSON.parse(raw) : null;
+			const source = parsed !== null && typeof parsed === 'object' ? parsed : {};
+			const pos = source.pos !== null && typeof source.pos === 'object'
+				&& Number.isFinite(source.pos.x) && Number.isFinite(source.pos.y)
+				? { x: source.pos.x, y: source.pos.y }
+				: null;
+			return { pos, collapsed: source.collapsed === true };
+		} catch { return { pos: null, collapsed: false }; }
+	}
+
+	function writeUi(patch) {
+		try {
+			const current = readUi();
+			window.localStorage.setItem(UI_KEY, JSON.stringify({ ...current, ...patch }));
+		} catch {}
+	}
+
+	/** 保证弹层不会被拖出视口：至少留 72×36 在屏幕内。 */
+	function clampPopupPos(pos) {
+		const width = window.innerWidth || 1024;
+		const height = window.innerHeight || 768;
+		const maxX = Math.max(8, width - 72);
+		const maxY = Math.max(8, height - 36);
+		return {
+			x: Math.min(maxX, Math.max(8, Math.round(pos.x))),
+			y: Math.min(maxY, Math.max(8, Math.round(pos.y))),
+		};
+	}
+
 	function BtwPopup({ sessionId }) {
 		const [state, setState] = useState({ ...popupState });
 		const [showHistory, setShowHistory] = useState(false);
 		const [history, setHistory] = useState(() => historyStore.list(sessionId));
 		const [copied, setCopied] = useState(false);
+		const [pos, setPos] = useState(() => readUi().pos);
+		const [collapsed, setCollapsed] = useState(() => readUi().collapsed);
+		const [dragging, setDragging] = useState(false);
+		const cardRef = useRef(null);
+		const dragRef = useRef(null);
+		const cleanupDragRef = useRef(null);
+		const wasPendingRef = useRef(false);
 		const sidRef = useRef(sessionId);
 		sidRef.current = sessionId;
 
@@ -929,6 +1012,77 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 			}, 180000);
 			return () => window.clearTimeout(timer);
 		}, [state.pending, state.at]);
+
+		// 新的一次侧问开始时展开，免得用户以为没反应；回答送达时不强行展开。
+		useEffect(() => {
+			if (state.pending && !wasPendingRef.current) setCollapsed(false);
+			wasPendingRef.current = state.pending;
+		}, [state.pending, state.at]);
+
+		// 视口变化时把弹层拉回可视范围。
+		useEffect(() => {
+			const onResize = () => {
+				setPos(current => {
+					if (!current) return current;
+					const next = clampPopupPos(current);
+					writeUi({ pos: next });
+					return next;
+				});
+			};
+			window.addEventListener('resize', onResize);
+			return () => window.removeEventListener('resize', onResize);
+		}, []);
+
+		// 拖到一半被卸载：清掉挂在 window 上的监听。
+		useEffect(() => () => { if (cleanupDragRef.current) cleanupDragRef.current(); }, []);
+
+		const startDrag = useCallback(event => {
+			if (event.pointerType === 'mouse' && event.button !== 0) return;
+			const target = event.target;
+			if (target && typeof target.closest === 'function' && target.closest('[data-no-drag]')) return;
+			const element = cardRef.current;
+			if (!element) return;
+			const rect = element.getBoundingClientRect();
+			dragRef.current = {
+				startX: event.clientX,
+				startY: event.clientY,
+				baseX: rect.left,
+				baseY: rect.top,
+				moved: false,
+			};
+			setDragging(true);
+			try { element.setPointerCapture(event.pointerId); } catch {}
+			const onMove = moveEvent => {
+				const drag = dragRef.current;
+				if (!drag) return;
+				const dx = moveEvent.clientX - drag.startX;
+				const dy = moveEvent.clientY - drag.startY;
+				if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+				setPos(clampPopupPos({ x: drag.baseX + dx, y: drag.baseY + dy }));
+			};
+			const cleanup = () => {
+				window.removeEventListener('pointermove', onMove);
+				window.removeEventListener('pointerup', onUp);
+				window.removeEventListener('pointercancel', onUp);
+				cleanupDragRef.current = null;
+			};
+			const onUp = () => {
+				cleanup();
+				setDragging(false);
+				const drag = dragRef.current;
+				dragRef.current = null;
+				if (!drag || !drag.moved) return;
+				setPos(current => { if (current) writeUi({ pos: current }); return current; });
+			};
+			cleanupDragRef.current = cleanup;
+			window.addEventListener('pointermove', onMove);
+			window.addEventListener('pointerup', onUp);
+			window.addEventListener('pointercancel', onUp);
+		}, []);
+
+		const toggleCollapsed = useCallback(() => {
+			setCollapsed(value => { writeUi({ collapsed: !value }); return !value; });
+		}, []);
 
 		const close = useCallback(() => {
 			patchPopup({ open: false, pending: false, note: '', answer: '', error: null });
@@ -958,19 +1112,73 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 
 		if (!state.open) return null;
 
+		const floatingStyle = pos
+			? { left: pos.x + 'px', top: pos.y + 'px', bottom: 'auto', transform: 'none' }
+			: undefined;
+
+		const whaleIcon = h('svg', { viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' }, [
+			h('path', { d: WHALE_PATH, stroke: 'currentColor', strokeWidth: 1 }),
+		]);
+
+		if (collapsed) {
+			const summary = state.pending
+				? '正在侧问…'
+				: (state.error ? '侧问失败' : (state.answer ? oneLine(state.answer, 24) : '点开继续'));
+			const mini = h('div', {
+				'data-btw-popup': '',
+				'data-collapsed': '',
+				'data-dragging': dragging ? '' : undefined,
+				style: floatingStyle,
+			}, [
+				h('div', {
+					ref: cardRef,
+					className: 'btw-card btw-mini',
+					onPointerDown: startDrag,
+					title: '拖动可移动，点右侧展开',
+				}, [
+					h('span', { className: 'btw-grip', 'aria-hidden': 'true' }, '⠿'),
+					h('span', { className: 'btw-whale btw-whale-mini', 'aria-hidden': 'true' }, [whaleIcon]),
+					h('button', {
+						className: 'btw-mini-main',
+						type: 'button',
+						'data-no-drag': '',
+						onClick: toggleCollapsed,
+						title: '展开小纸条',
+					}, [
+						h('span', { className: 'btw-mini-title' }, '侧问'),
+						h('span', { className: 'btw-mini-text' }, summary),
+						state.pending ? h('span', { className: 'btw-dot' }) : null,
+					]),
+					h('button', { className: 'btw-btn', type: 'button', 'data-no-drag': '', onClick: toggleCollapsed, title: '展开', 'aria-label': '展开' }, '▴'),
+					h('button', { className: 'btw-btn', type: 'button', 'data-no-drag': '', onClick: close, title: '关闭', 'aria-label': '关闭' }, '×'),
+				]),
+			]);
+			return createPortal(mini, document.body);
+		}
+
 		const card = h('div', {
 			'data-btw-popup': '',
+			'data-dragging': dragging ? '' : undefined,
 			role: 'dialog',
 			'aria-label': '侧问小纸条',
+			style: floatingStyle,
 		}, [
 			h('div', { className: 'btw-card' }, [
-				h('div', { className: 'btw-header' }, [
+				h('div', {
+					ref: cardRef,
+					className: 'btw-header',
+					onPointerDown: startDrag,
+					title: '拖动可移动',
+					style: { cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' },
+				}, [
+					h('span', { className: 'btw-grip', 'aria-hidden': 'true' }, '⠿'),
 					Whale({}),
 					h('div', { className: 'btw-heading' }, [
 						h('div', { className: 'btw-title' }, '侧问'),
 						h('div', { className: 'btw-subtitle' }, '独立小纸条 · 不打断主任务'),
 					]),
-					h('button', { className: 'btw-close', type: 'button', onClick: close, 'aria-label': '关闭', title: '关闭' }, '×'),
+					h('button', { className: 'btw-btn', type: 'button', 'data-no-drag': '', onClick: toggleCollapsed, title: '缩小成一行', 'aria-label': '缩小' }, '▾'),
+					h('button', { className: 'btw-close', type: 'button', 'data-no-drag': '', onClick: close, 'aria-label': '关闭', title: '关闭' }, '×'),
 				]),
 				h('div', { className: 'btw-body' }, [
 					state.note
@@ -1331,6 +1539,48 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 		return null;
 	}
 
+	/**
+	 * 斜杠菜单里的 `/btw` 行原来没有图标（宿主的命令描述符没有 icon 字段，
+	 * 客户端只为内置命令配图标）。这里在菜单渲染后补一个装饰用的小鲸鱼：
+	 * 只认文本恰好是 "btw" 的叶子节点，找不到就什么都不做。
+	 */
+	function installSlashMenuIcon() {
+		if (typeof document === 'undefined' || typeof MutationObserver !== 'function') return () => {};
+		const MARK = 'data-btw-menu-icon';
+		let scheduled = false;
+		const decorate = () => {
+			scheduled = false;
+			for (const list of document.querySelectorAll('[role="listbox"]')) {
+				for (const leaf of list.querySelectorAll('span, div')) {
+					if (leaf.children.length > 0) continue;
+					if (leaf.textContent.trim() !== 'btw') continue;
+					const host = leaf.parentElement;
+					if (!host || host.querySelector('[' + MARK + ']')) continue;
+					const icon = document.createElement('span');
+					icon.setAttribute(MARK, '1');
+					icon.setAttribute('aria-hidden', 'true');
+					icon.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;margin-right:6px;vertical-align:-2px;opacity:.8;color:currentColor';
+					icon.innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="' + WHALE_PATH + '" stroke="currentColor" stroke-width="1"/></svg>';
+					host.insertBefore(icon, leaf);
+				}
+			}
+		};
+		const schedule = () => {
+			if (scheduled) return;
+			scheduled = true;
+			window.requestAnimationFrame(decorate);
+		};
+		const observer = new MutationObserver(schedule);
+		observer.observe(document.body, { childList: true, subtree: true });
+		window.addEventListener('focusin', schedule);
+		schedule();
+		return () => {
+			observer.disconnect();
+			window.removeEventListener('focusin', schedule);
+			for (const node of document.querySelectorAll('[' + MARK + ']')) node.remove();
+		};
+	}
+
 	/* ------------------------------------------------------------------ *
 	 * 插件入口
 	 * ------------------------------------------------------------------ */
@@ -1430,6 +1680,9 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 
 			void sidebar;
 		});
+
+		// 斜杠菜单给 /btw 补一个图标（装饰性的，失败不影响命令本身）
+		ctx.effect(() => installSlashMenuIcon());
 
 		ctx.effect(() => () => { removeStyle(); });
 	}
