@@ -1,0 +1,53 @@
+{
+  "name": "dsh-btw-lite",
+  "version": "0.1.1",
+  "description": "DSH /btw side questions in a standalone popup, with local history and a right-sidebar log book. Fixed build: never writes custom session events, so sessions can no longer fail to load.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/diyu331/dsh-btw-patched.git"
+  },
+  "homepage": "https://github.com/diyu331/dsh-btw-patched#readme",
+  "bugs": {
+    "url": "https://github.com/diyu331/dsh-btw-patched/issues"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib/index.js",
+    "client.js",
+    "locale/*.json",
+    "cordis.patch.yml",
+    "README.md",
+    "CHANGES.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection"
+      ]
+    }
+  },
+  "dshTarget": "0.2.2-rc.5",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "btw",
+    "side-question"
+  ],
+  "license": "MIT"
+}

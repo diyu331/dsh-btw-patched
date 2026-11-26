@@ -1,0 +1,14 @@
+# 依赖与构建产物
+node_modules/
+*.tgz
+
+# 本机回滚备份（原版浏览器 bundle，不入库）
+client.original-*.bak
+
+# 系统 / 临时文件
+.DS_Store
+Thumbs.db
+*.log
+.installer-tmp/
+
+# 注意：lib/ 与 client.js 是运行时成品，必须提交，不要加到忽略列表里
