@@ -54,9 +54,22 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
   display: flex;
   flex-direction: column;
 }
-.btw-dock-card .btw-header { padding: 8px 10px 8px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3, #ebedf0); gap: 8px; }
-.btw-dock-card .btw-body { padding: 10px 12px; max-height: 38vh; overflow: auto; gap: 8px; }
-.btw-dock-card .btw-footer { padding: 6px 10px; }
+.btw-dock-card .btw-header {
+  flex: none;
+  padding: 8px 10px 8px 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3, #ebedf0);
+  gap: 8px;
+}
+.btw-dock-card .btw-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 12px;
+  max-height: 38vh;
+  overflow: auto;
+  gap: 8px;
+}
+.btw-dock-card .btw-footer { flex: none; padding: 6px 10px; }
+.btw-dock-card .btw-history { flex: none; }
 .btw-icon-btn {
   flex-shrink: 0;
   width: 26px; height: 26px;
@@ -991,6 +1004,9 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 		const [history, setHistory] = useState(() => historyStore.list(sessionId));
 		const [copied, setCopied] = useState(false);
 		const [collapsed, setCollapsed] = useState(() => readUi().collapsed);
+		// 纵向自适应：TODO/队列展开时压缩高度，避免纸条顶部被顶出视口。
+		const [capH, setCapH] = useState(null);
+		const cardRef = useRef(null);
 		const wasPendingRef = useRef(false);
 		const sidRef = useRef(sessionId);
 		sidRef.current = sessionId;
@@ -1021,6 +1037,55 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 			if (state.pending && !wasPendingRef.current) setCollapsed(false);
 			wasPendingRef.current = state.pending;
 		}, [state.pending, state.at]);
+
+		/** 量一次：顶部越界就压高度，有富余就放宽（TODO 收起后能长回去）。 */
+		const fitToViewport = useCallback(() => {
+			const element = cardRef.current;
+			if (!element) return;
+			const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 800;
+			const margin = 12;
+			const rect = element.getBoundingClientRect();
+			if (rect.height < 40) return;
+			const overflow = margin - rect.top;
+			if (overflow > 1) {
+				setCapH(prev => {
+					const base = prev === null ? rect.height : Math.min(prev, rect.height);
+					return Math.max(140, Math.floor(base - overflow - 2));
+				});
+				return;
+			}
+			const slack = rect.top - margin;
+			if (slack <= 24) return;
+			setCapH(prev => {
+				if (prev === null) return prev;
+				const next = Math.min(Math.floor(viewportHeight * 0.62), Math.floor(rect.height + slack - 8));
+				return next > prev ? next : prev;
+			});
+		}, []);
+
+		useEffect(() => {
+			if (!state.open || collapsed) return;
+			const element = cardRef.current;
+			if (!element) return;
+			let frame = 0;
+			const schedule = () => {
+				if (frame) return;
+				frame = window.requestAnimationFrame(() => { frame = 0; fitToViewport(); });
+			};
+			const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+			if (observer) {
+				observer.observe(element);
+				const seat = element.closest('[data-composer-seat]');
+				if (seat) observer.observe(seat);
+			}
+			window.addEventListener('resize', schedule);
+			schedule();
+			return () => {
+				if (frame) window.cancelAnimationFrame(frame);
+				if (observer) observer.disconnect();
+				window.removeEventListener('resize', schedule);
+			};
+		}, [state.open, collapsed, state.answer, state.pending, showHistory, fitToViewport]);
 
 		const toggleCollapsed = useCallback(() => {
 			setCollapsed(value => { writeUi({ collapsed: !value }); return !value; });
@@ -1090,7 +1155,11 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 		}
 
 		return h('div', { className: 'btw-dock' }, [
-			h('div', { className: 'btw-dock-card' }, [
+			h('div', {
+				ref: cardRef,
+				className: 'btw-dock-card',
+				style: capH === null ? undefined : { maxHeight: capH + 'px' },
+			}, [
 				h('div', { className: 'btw-header' }, [
 					h(WhaleGlyph, {}),
 					h('div', { className: 'btw-heading' }, [

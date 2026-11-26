@@ -1,6 +1,6 @@
 {
   "name": "dsh-btw-lite",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "DSH /btw side questions in a standalone popup, with local history and a right-sidebar log book. Fixed build: never writes custom session events, so sessions can no longer fail to load.",
   "repository": {
     "type": "git",
