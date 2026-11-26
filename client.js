@@ -5,7 +5,6 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 	const react = require("react");
 	const { useState, useEffect, useCallback, useMemo, useRef } = react;
-	const { createPortal } = require("react-dom");
 	const h = react.createElement;
 
 	const name = "dsh-btw-lite";
@@ -19,18 +18,183 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 	const WHALE_PATH = "M8.844 13.742C8.967 12.328 8.45 10.4 8.45 9.65C8.45 8.94 8.88 8.43 9.6 8.43C11.285 8.43 12.106 8.281 12.685 8.104C13.71 7.791 14.585 6.768 15.055 5.945C15.137 5.803 14.99 5.641 14.829 5.671C13.829 5.86 12.828 5.376 11.827 4.978C10.659 4.514 9.491 4.707 8.935 4.876C8.805 4.915 8.658 4.819 8.636 4.686C8.468 3.643 7.405 2.615 5.498 2.238C4.54 2.048 3.748 1.574 3.347 1.202C3.252 1.113 3.088 1.125 3.03 1.242C2.628 2.059 2.168 3.82 5.248 6.115C5.82 6.494 6.31 6.785 6.574 7.637C6.72 8.104 6.157 9.168 6.061 9.368C5.157 11.27 5.089 12.19 4.926 13.742";
 
 	const CSS = `
-/* ---------- 弹出层 ---------- */
-[data-btw-popup] {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 148px;
-  width: min(460px, calc(100vw - 24px));
-  z-index: 2147483000;
+/* ---------- 弹层：输入框上方的 dock，宽度与输入框一致 ---------- */
+.btw-dock {
+  box-sizing: border-box;
+  flex: none;
+  margin: 0 auto;
+  width: calc(
+    100% -
+    var(--dsh-composer-side-clearance, 16px) -
+    var(--dsh-composer-side-clearance, 16px) -
+    var(--dsh-composer-dock-inset, 8px) -
+    var(--dsh-composer-dock-inset, 8px) -
+    var(--dsh-composer-dock-inset, 8px) -
+    var(--dsh-composer-dock-inset, 8px)
+  );
+  max-width: calc(
+    var(--dsh-composer-card-max-width, 952px) -
+    var(--dsh-composer-dock-inset, 8px) -
+    var(--dsh-composer-dock-inset, 8px) -
+    var(--dsh-composer-dock-inset, 8px) -
+    var(--dsh-composer-dock-inset, 8px)
+  );
   font-family: var(--dsw-font-family, system-ui, -apple-system, sans-serif);
-  animation: btw-pop 0.18s ease-out;
+  animation: btw-dock-in 0.16s ease-out;
 }
-[data-btw-popup][data-hidden] { display: none !important; }
+.btw-dock-card {
+  box-sizing: border-box;
+  width: 100%;
+  border: 0.5px solid var(--dsw-alias-border-l2, #d7dce2);
+  border-radius: var(--dsw-radius-lg, 12px);
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1, #ffffff));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+  box-shadow: var(--dsw-elevation-panel, 0 8px 24px rgba(16, 24, 40, 0.12));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.btw-dock-card .btw-header { padding: 8px 10px 8px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3, #ebedf0); gap: 8px; }
+.btw-dock-card .btw-body { padding: 10px 12px; max-height: 38vh; overflow: auto; gap: 8px; }
+.btw-dock-card .btw-footer { padding: 6px 10px; }
+.btw-icon-btn {
+  flex-shrink: 0;
+  width: 26px; height: 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 8px; background: none;
+  color: var(--dsw-alias-label-tertiary, #717882);
+  cursor: pointer; padding: 0;
+}
+.btw-icon-btn:hover { background: var(--dsw-alias-interactive-bg-hover, #f0f2f5); color: var(--dsw-alias-label-primary, #1a1a1a); }
+.btw-icon-btn svg { width: 16px; height: 16px; }
+/* 收起后：一行，宽度仍与输入框一致 */
+.btw-bar {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2, #d7dce2);
+  border-radius: var(--dsw-radius-lg, 12px);
+  background: var(--dsw-specific-menu, var(--dsw-alias-bg-layer-1, #ffffff));
+  backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+  box-shadow: var(--dsw-elevation-panel, 0 8px 24px rgba(16, 24, 40, 0.12));
+}
+.btw-bar .btw-whale { width: 18px; height: 18px; background: transparent; }
+.btw-bar .btw-whale svg { width: 15px; height: 15px; }
+.btw-bar-main {
+  display: flex; align-items: center; gap: 8px;
+  flex: 1; min-width: 0;
+  border: none; background: none; cursor: pointer;
+  padding: 0; text-align: left; color: inherit;
+}
+.btw-bar-title {
+  font: 600 13px/18px var(--dsw-font-family, system-ui);
+  color: var(--dsw-alias-label-primary, #1a1a1a);
+  flex-shrink: 0;
+}
+.btw-bar-text {
+  font-size: 12.5px;
+  color: var(--dsw-alias-label-secondary, #5b6068);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0;
+}
+/* ---------- 弹层内部通用元素 ---------- */
+.btw-whale {
+  width: 26px; height: 26px;
+  border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  background: var(--dsw-alias-bg-layer-2, #f2f4f7);
+}
+.btw-whale svg { width: 17px; height: 17px; color: var(--dsw-alias-state-business-primary, #1a1a1a); }
+.btw-heading { display: flex; flex-direction: column; gap: 1px; min-width: 0; margin-right: auto; }
+.btw-title {
+  color: var(--dsw-alias-label-primary, #1a1a1a);
+  font: 600 15px/20px var(--dsw-font-family, system-ui);
+  letter-spacing: -0.01em;
+}
+.btw-subtitle { color: var(--dsw-alias-label-tertiary, #717882); font-size: 11.5px; line-height: 15px; }
+.btw-header { display: flex; align-items: center; gap: 10px; }
+.btw-body { display: flex; flex-direction: column; gap: 10px; }
+.btw-note {
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2, #f6f7f9);
+  padding: 8px 11px;
+  color: var(--dsw-alias-label-secondary, #5b6068);
+  font-size: 13px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word;
+}
+.btw-note-label { color: var(--dsw-alias-label-tertiary, #8a919b); margin-right: 4px; }
+.btw-answer {
+  color: var(--dsw-alias-label-primary, #1a1a1a);
+  font-size: 14.5px; line-height: 1.68;
+  word-break: break-word;
+}
+.btw-error {
+  border-radius: 10px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-danger-text, #b3261e) 30%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-danger-text, #b3261e) 7%, transparent);
+  color: var(--dsw-alias-state-danger-text, #b3261e);
+  font-size: 13px; line-height: 1.5;
+  padding: 8px 11px;
+}
+.btw-thinking { display: flex; flex-direction: column; gap: 9px; }
+.btw-thinking-row { display: flex; align-items: center; gap: 9px; color: var(--dsw-alias-label-secondary, #5b6068); font-size: 13px; }
+.btw-dot {
+  width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0;
+  background: var(--dsw-alias-state-business-primary, #1a1a1a);
+  animation: btw-pulse 1.1s ease-in-out infinite;
+}
+.btw-shimmer {
+  position: relative; overflow: hidden;
+  height: 9px; border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-3, #eceff3);
+}
+.btw-shimmer::after {
+  content: ""; position: absolute; inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent);
+  animation: btw-shimmer 1.4s ease-in-out infinite;
+}
+.btw-shimmer.w-100 { width: 100%; }
+.btw-shimmer.w-70 { width: 70%; }
+.btw-footer {
+  display: flex; align-items: center; gap: 4px;
+  border-top: 0.5px solid var(--dsw-alias-border-l3, #ebedf0);
+  background: var(--dsw-alias-bg-layer-2, #fafbfc);
+}
+.btw-btn {
+  background: none; border: none;
+  color: var(--dsw-alias-label-secondary, #5b6068);
+  font-size: 12.5px; line-height: 18px;
+  cursor: pointer;
+  padding: 5px 9px;
+  border-radius: 7px;
+}
+.btw-btn:hover { background: var(--dsw-alias-interactive-bg-hover, #eef1f4); color: var(--dsw-alias-label-primary, #1a1a1a); }
+.btw-btn:disabled { opacity: 0.45; cursor: default; }
+.btw-spacer { flex: 1; }
+.btw-history { border-top: 0.5px solid var(--dsw-alias-border-l3, #ebedf0); max-height: 180px; overflow: auto; }
+.btw-history-head { padding: 7px 14px 4px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #8a919b); }
+.btw-row {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; text-align: left; box-sizing: border-box;
+  border: none; background: none; cursor: pointer;
+  padding: 8px 14px;
+  color: var(--dsw-alias-label-primary, #1a1a1a);
+  font-size: 13px; line-height: 18px;
+}
+.btw-row:hover { background: var(--dsw-alias-interactive-bg-hover, #f2f4f7); }
+.btw-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btw-row-time { flex-shrink: 0; color: var(--dsw-alias-label-tertiary, #8a919b); font-size: 11px; }
+.btw-empty { padding: 18px 14px; color: var(--dsw-alias-label-tertiary, #8a919b); font-size: 12.5px; text-align: center; }
+
+@keyframes btw-dock-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
 /* ---------- Markdown 渲染（弹层与侧栏共用） ---------- */
 .btw-md, .btw-answer.btw-md, .btw-detail-answer.btw-md { white-space: normal; }
 .btw-md > *:first-child { margin-top: 0 !important; }
@@ -105,172 +269,6 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 }
 .btw-md th { background: var(--dsw-alias-bg-layer-2, #f6f7f9); font-weight: 600; }
 .btw-md del { color: var(--dsw-alias-label-tertiary, #8a919b); }
-
-.btw-card {
-  width: 100%;
-  border: 0.5px solid var(--dsw-alias-border-l2, #d7dce2);
-  border-radius: 16px;
-  background: var(--dsw-alias-bg-layer-1, #ffffff);
-  box-shadow: 0 18px 48px rgba(16, 24, 40, 0.18), 0 2px 8px rgba(16, 24, 40, 0.08);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.btw-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px 10px;
-}
-.btw-whale {
-  width: 26px; height: 26px;
-  border-radius: 999px;
-  display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0;
-  background: var(--dsw-alias-bg-layer-2, #f2f4f7);
-}
-.btw-whale svg { width: 17px; height: 17px; color: var(--dsw-alias-state-business-primary, #1a1a1a); }
-.btw-heading { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.btw-title {
-  color: var(--dsw-alias-label-primary, #1a1a1a);
-  font: 600 15px/20px var(--dsw-font-family, system-ui);
-  letter-spacing: -0.01em;
-}
-.btw-subtitle { color: var(--dsw-alias-label-tertiary, #717882); font-size: 11.5px; line-height: 15px; }
-.btw-grip {
-  color: var(--dsw-alias-label-tertiary, #8a919b);
-  font-size: 12px; line-height: 1;
-  letter-spacing: -2px;
-  user-select: none;
-  flex-shrink: 0;
-  opacity: 0.8;
-}
-[data-btw-popup][data-dragging] { cursor: grabbing; }
-[data-btw-popup][data-dragging] * { user-select: none; }
-[data-btw-popup][data-collapsed] { width: auto; max-width: min(360px, calc(100vw - 24px)); }
-.btw-mini {
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px 5px 8px;
-  border-radius: 999px;
-  touch-action: none;
-}
-.btw-mini .btw-whale-mini { width: 18px; height: 18px; background: transparent; }
-.btw-mini .btw-whale-mini svg { width: 14px; height: 14px; }
-.btw-mini-main {
-  display: flex; align-items: center; gap: 6px;
-  min-width: 0;
-  border: none; background: none; cursor: pointer;
-  padding: 2px;
-  color: inherit;
-}
-.btw-mini-title {
-  font: 600 12.5px/16px var(--dsw-font-family, system-ui);
-  color: var(--dsw-alias-label-primary, #1a1a1a);
-  flex-shrink: 0;
-}
-.btw-mini-text {
-  font-size: 12px;
-  color: var(--dsw-alias-label-tertiary, #8a919b);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  max-width: 190px;
-}
-.btw-close {
-  margin-left: auto;
-  flex-shrink: 0;
-  width: 26px; height: 26px;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  color: var(--dsw-alias-label-tertiary, #717882);
-  font-size: 17px; line-height: 1;
-  cursor: pointer;
-}
-.btw-close:hover { background: var(--dsw-alias-interactive-bg-hover, #f0f2f5); color: var(--dsw-alias-label-primary, #1a1a1a); }
-.btw-body {
-  padding: 2px 14px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: 44vh;
-  overflow: auto;
-}
-.btw-note {
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-2, #f6f7f9);
-  padding: 8px 11px;
-  color: var(--dsw-alias-label-secondary, #5b6068);
-  font-size: 13px; line-height: 1.55;
-  white-space: pre-wrap; word-break: break-word;
-}
-.btw-note-label { color: var(--dsw-alias-label-tertiary, #8a919b); margin-right: 4px; }
-.btw-answer {
-  color: var(--dsw-alias-label-primary, #1a1a1a);
-  font-size: 14.5px; line-height: 1.68;
-  white-space: pre-wrap; word-break: break-word;
-}
-.btw-error {
-  border-radius: 10px;
-  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-danger-text, #b3261e) 30%, transparent);
-  background: color-mix(in srgb, var(--dsw-alias-state-danger-text, #b3261e) 7%, transparent);
-  color: var(--dsw-alias-state-danger-text, #b3261e);
-  font-size: 13px; line-height: 1.5;
-  padding: 8px 11px;
-}
-.btw-thinking { display: flex; flex-direction: column; gap: 9px; }
-.btw-thinking-row { display: flex; align-items: center; gap: 9px; color: var(--dsw-alias-label-secondary, #5b6068); font-size: 13px; }
-.btw-dot {
-  width: 7px; height: 7px; border-radius: 999px; flex-shrink: 0;
-  background: var(--dsw-alias-state-business-primary, #1a1a1a);
-  animation: btw-pulse 1.1s ease-in-out infinite;
-}
-.btw-shimmer {
-  position: relative; overflow: hidden;
-  height: 9px; border-radius: 999px;
-  background: var(--dsw-alias-bg-layer-3, #eceff3);
-}
-.btw-shimmer::after {
-  content: ""; position: absolute; inset: 0;
-  transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent);
-  animation: btw-shimmer 1.4s ease-in-out infinite;
-}
-.btw-shimmer.w-100 { width: 100%; }
-.btw-shimmer.w-70 { width: 70%; }
-.btw-footer {
-  display: flex; align-items: center; gap: 4px;
-  padding: 8px 10px;
-  border-top: 0.5px solid var(--dsw-alias-border-l3, #ebedf0);
-  background: var(--dsw-alias-bg-layer-2, #fafbfc);
-}
-.btw-btn {
-  background: none; border: none;
-  color: var(--dsw-alias-label-secondary, #5b6068);
-  font-size: 12.5px; line-height: 18px;
-  cursor: pointer;
-  padding: 5px 9px;
-  border-radius: 7px;
-}
-.btw-btn:hover { background: var(--dsw-alias-interactive-bg-hover, #eef1f4); color: var(--dsw-alias-label-primary, #1a1a1a); }
-.btw-btn[data-primary] { color: var(--dsw-alias-state-business-primary, #1a1a1a); font-weight: 600; }
-.btw-btn:disabled { opacity: 0.45; cursor: default; }
-.btw-spacer { flex: 1; }
-.btw-history { border-top: 0.5px solid var(--dsw-alias-border-l3, #ebedf0); max-height: 180px; overflow: auto; }
-.btw-history-head { padding: 7px 14px 4px; font-size: 11.5px; color: var(--dsw-alias-label-tertiary, #8a919b); }
-.btw-row {
-  display: flex; align-items: center; gap: 8px;
-  width: 100%; text-align: left; box-sizing: border-box;
-  border: none; background: none; cursor: pointer;
-  padding: 8px 14px;
-  color: var(--dsw-alias-label-primary, #1a1a1a);
-  font-size: 13px; line-height: 18px;
-}
-.btw-row:hover { background: var(--dsw-alias-interactive-bg-hover, #f2f4f7); }
-.btw-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.btw-row-time { flex-shrink: 0; color: var(--dsw-alias-label-tertiary, #8a919b); font-size: 11px; }
-.btw-row[data-active] { background: var(--dsw-alias-interactive-bg-hover, #f2f4f7); }
-.btw-empty { padding: 18px 14px; color: var(--dsw-alias-label-tertiary, #8a919b); font-size: 12.5px; text-align: center; }
 
 /* ---------- 右侧栏面板 ---------- */
 [data-btw-panel] { display: flex; flex-direction: column; height: 100%; min-height: 0; font-family: var(--dsw-font-family, system-ui, -apple-system, sans-serif); }
@@ -941,7 +939,7 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 	 * 弹出层
 	 * ------------------------------------------------------------------ */
 	/* ------------------------------------------------------------------ *
-	 * 弹层位置 / 折叠状态：本地持久化，拖动过就记住坐标，支持缩成一行
+	 * 折叠状态：本地持久化（只记「收起/展开」，不再做拖动）
 	 * ------------------------------------------------------------------ */
 	const UI_KEY = 'dsh-btw-lite:ui:v1';
 
@@ -950,12 +948,8 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 			const raw = window.localStorage.getItem(UI_KEY);
 			const parsed = raw ? JSON.parse(raw) : null;
 			const source = parsed !== null && typeof parsed === 'object' ? parsed : {};
-			const pos = source.pos !== null && typeof source.pos === 'object'
-				&& Number.isFinite(source.pos.x) && Number.isFinite(source.pos.y)
-				? { x: source.pos.x, y: source.pos.y }
-				: null;
-			return { pos, collapsed: source.collapsed === true };
-		} catch { return { pos: null, collapsed: false }; }
+			return { collapsed: source.collapsed === true };
+		} catch { return { collapsed: false }; }
 	}
 
 	function writeUi(patch) {
@@ -965,16 +959,30 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 		} catch {}
 	}
 
-	/** 保证弹层不会被拖出视口：至少留 72×36 在屏幕内。 */
-	function clampPopupPos(pos) {
-		const width = window.innerWidth || 1024;
-		const height = window.innerHeight || 768;
-		const maxX = Math.max(8, width - 72);
-		const maxY = Math.max(8, height - 36);
-		return {
-			x: Math.min(maxX, Math.max(8, Math.round(pos.x))),
-			y: Math.min(maxY, Math.max(8, Math.round(pos.y))),
-		};
+	function Chevron({ up }) {
+		return h('svg', { viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' }, [
+			h('path', {
+				d: up ? 'M4 10L8 6L12 10' : 'M4 6L8 10L12 6',
+				stroke: 'currentColor',
+				strokeWidth: 1.4,
+				strokeLinecap: 'round',
+				strokeLinejoin: 'round',
+			}),
+		]);
+	}
+
+	function CloseGlyph() {
+		return h('svg', { viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' }, [
+			h('path', { d: 'M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }),
+		]);
+	}
+
+	function WhaleGlyph({ className }) {
+		return h('span', { className: className || 'btw-whale', 'aria-hidden': 'true' }, [
+			h('svg', { viewBox: '0 0 16 16', fill: 'none' }, [
+				h('path', { d: WHALE_PATH, stroke: 'currentColor', strokeWidth: 1 }),
+			]),
+		]);
 	}
 
 	function BtwPopup({ sessionId }) {
@@ -982,12 +990,7 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 		const [showHistory, setShowHistory] = useState(false);
 		const [history, setHistory] = useState(() => historyStore.list(sessionId));
 		const [copied, setCopied] = useState(false);
-		const [pos, setPos] = useState(() => readUi().pos);
 		const [collapsed, setCollapsed] = useState(() => readUi().collapsed);
-		const [dragging, setDragging] = useState(false);
-		const cardRef = useRef(null);
-		const dragRef = useRef(null);
-		const cleanupDragRef = useRef(null);
 		const wasPendingRef = useRef(false);
 		const sidRef = useRef(sessionId);
 		sidRef.current = sessionId;
@@ -1013,72 +1016,11 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 			return () => window.clearTimeout(timer);
 		}, [state.pending, state.at]);
 
-		// 新的一次侧问开始时展开，免得用户以为没反应；回答送达时不强行展开。
+		// 新的一次侧问开始时展开；回答送达时不强行展开。
 		useEffect(() => {
 			if (state.pending && !wasPendingRef.current) setCollapsed(false);
 			wasPendingRef.current = state.pending;
 		}, [state.pending, state.at]);
-
-		// 视口变化时把弹层拉回可视范围。
-		useEffect(() => {
-			const onResize = () => {
-				setPos(current => {
-					if (!current) return current;
-					const next = clampPopupPos(current);
-					writeUi({ pos: next });
-					return next;
-				});
-			};
-			window.addEventListener('resize', onResize);
-			return () => window.removeEventListener('resize', onResize);
-		}, []);
-
-		// 拖到一半被卸载：清掉挂在 window 上的监听。
-		useEffect(() => () => { if (cleanupDragRef.current) cleanupDragRef.current(); }, []);
-
-		const startDrag = useCallback(event => {
-			if (event.pointerType === 'mouse' && event.button !== 0) return;
-			const target = event.target;
-			if (target && typeof target.closest === 'function' && target.closest('[data-no-drag]')) return;
-			const element = cardRef.current;
-			if (!element) return;
-			const rect = element.getBoundingClientRect();
-			dragRef.current = {
-				startX: event.clientX,
-				startY: event.clientY,
-				baseX: rect.left,
-				baseY: rect.top,
-				moved: false,
-			};
-			setDragging(true);
-			try { element.setPointerCapture(event.pointerId); } catch {}
-			const onMove = moveEvent => {
-				const drag = dragRef.current;
-				if (!drag) return;
-				const dx = moveEvent.clientX - drag.startX;
-				const dy = moveEvent.clientY - drag.startY;
-				if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
-				setPos(clampPopupPos({ x: drag.baseX + dx, y: drag.baseY + dy }));
-			};
-			const cleanup = () => {
-				window.removeEventListener('pointermove', onMove);
-				window.removeEventListener('pointerup', onUp);
-				window.removeEventListener('pointercancel', onUp);
-				cleanupDragRef.current = null;
-			};
-			const onUp = () => {
-				cleanup();
-				setDragging(false);
-				const drag = dragRef.current;
-				dragRef.current = null;
-				if (!drag || !drag.moved) return;
-				setPos(current => { if (current) writeUi({ pos: current }); return current; });
-			};
-			cleanupDragRef.current = cleanup;
-			window.addEventListener('pointermove', onMove);
-			window.addEventListener('pointerup', onUp);
-			window.addEventListener('pointercancel', onUp);
-		}, []);
 
 		const toggleCollapsed = useCallback(() => {
 			setCollapsed(value => { writeUi({ collapsed: !value }); return !value; });
@@ -1112,73 +1054,63 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 
 		if (!state.open) return null;
 
-		const floatingStyle = pos
-			? { left: pos.x + 'px', top: pos.y + 'px', bottom: 'auto', transform: 'none' }
-			: undefined;
-
-		const whaleIcon = h('svg', { viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' }, [
-			h('path', { d: WHALE_PATH, stroke: 'currentColor', strokeWidth: 1 }),
-		]);
-
 		if (collapsed) {
 			const summary = state.pending
 				? '正在侧问…'
-				: (state.error ? '侧问失败' : (state.answer ? oneLine(state.answer, 24) : '点开继续'));
-			const mini = h('div', {
-				'data-btw-popup': '',
-				'data-collapsed': '',
-				'data-dragging': dragging ? '' : undefined,
-				style: floatingStyle,
-			}, [
-				h('div', {
-					ref: cardRef,
-					className: 'btw-card btw-mini',
-					onPointerDown: startDrag,
-					title: '拖动可移动，点右侧展开',
-				}, [
-					h('span', { className: 'btw-grip', 'aria-hidden': 'true' }, '⠿'),
-					h('span', { className: 'btw-whale btw-whale-mini', 'aria-hidden': 'true' }, [whaleIcon]),
+				: (state.error ? '侧问失败' : (state.answer ? oneLine(state.answer, 40) : '点开继续'));
+			return h('div', { className: 'btw-dock' }, [
+				h('div', { className: 'btw-bar' }, [
+					h(WhaleGlyph, {}),
 					h('button', {
-						className: 'btw-mini-main',
+						className: 'btw-bar-main',
 						type: 'button',
-						'data-no-drag': '',
 						onClick: toggleCollapsed,
 						title: '展开小纸条',
 					}, [
-						h('span', { className: 'btw-mini-title' }, '侧问'),
-						h('span', { className: 'btw-mini-text' }, summary),
+						h('span', { className: 'btw-bar-title' }, '侧问'),
+						h('span', { className: 'btw-bar-text' }, summary),
 						state.pending ? h('span', { className: 'btw-dot' }) : null,
 					]),
-					h('button', { className: 'btw-btn', type: 'button', 'data-no-drag': '', onClick: toggleCollapsed, title: '展开', 'aria-label': '展开' }, '▴'),
-					h('button', { className: 'btw-btn', type: 'button', 'data-no-drag': '', onClick: close, title: '关闭', 'aria-label': '关闭' }, '×'),
+					h('button', {
+						className: 'btw-icon-btn',
+						type: 'button',
+						onClick: toggleCollapsed,
+						title: '展开',
+						'aria-label': '展开',
+					}, [h(Chevron, { up: true })]),
+					h('button', {
+						className: 'btw-icon-btn',
+						type: 'button',
+						onClick: close,
+						title: '关闭',
+						'aria-label': '关闭',
+					}, [h(CloseGlyph, {})]),
 				]),
 			]);
-			return createPortal(mini, document.body);
 		}
 
-		const card = h('div', {
-			'data-btw-popup': '',
-			'data-dragging': dragging ? '' : undefined,
-			role: 'dialog',
-			'aria-label': '侧问小纸条',
-			style: floatingStyle,
-		}, [
-			h('div', { className: 'btw-card' }, [
-				h('div', {
-					ref: cardRef,
-					className: 'btw-header',
-					onPointerDown: startDrag,
-					title: '拖动可移动',
-					style: { cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' },
-				}, [
-					h('span', { className: 'btw-grip', 'aria-hidden': 'true' }, '⠿'),
-					Whale({}),
+		return h('div', { className: 'btw-dock' }, [
+			h('div', { className: 'btw-dock-card' }, [
+				h('div', { className: 'btw-header' }, [
+					h(WhaleGlyph, {}),
 					h('div', { className: 'btw-heading' }, [
 						h('div', { className: 'btw-title' }, '侧问'),
 						h('div', { className: 'btw-subtitle' }, '独立小纸条 · 不打断主任务'),
 					]),
-					h('button', { className: 'btw-btn', type: 'button', 'data-no-drag': '', onClick: toggleCollapsed, title: '缩小成一行', 'aria-label': '缩小' }, '▾'),
-					h('button', { className: 'btw-close', type: 'button', 'data-no-drag': '', onClick: close, 'aria-label': '关闭', title: '关闭' }, '×'),
+					h('button', {
+						className: 'btw-icon-btn',
+						type: 'button',
+						onClick: toggleCollapsed,
+						title: '收起成一行',
+						'aria-label': '收起',
+					}, [h(Chevron, { up: false })]),
+					h('button', {
+						className: 'btw-icon-btn',
+						type: 'button',
+						onClick: close,
+						title: '关闭',
+						'aria-label': '关闭',
+					}, [h(CloseGlyph, {})]),
 				]),
 				h('div', { className: 'btw-body' }, [
 					state.note
@@ -1206,7 +1138,6 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 					state.answer
 						? h('button', { className: 'btw-btn', type: 'button', onClick: copyAnswer }, copied ? '已复制' : '复制答案')
 						: null,
-					h('button', { className: 'btw-btn', type: 'button', onClick: close }, '关闭'),
 				]),
 				showHistory
 					? h('div', { className: 'btw-history' }, [
@@ -1227,8 +1158,6 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 					: null,
 			]),
 		]);
-
-		return createPortal(card, document.body);
 	}
 
 	/* ------------------------------------------------------------------ *
@@ -1618,13 +1547,13 @@ window.__ModuleLoader__.load({ id: "dsh-btw-lite", factory: (require) => {
 		})();
 		ctx.effect(() => () => { try { offExecuted(); } catch {} });
 
-		// 弹层挂在输入框覆盖层上（每条会话一个实例，知道自己的 sessionId）。
-		ctx.effect(() => ctx.slots.inject('conversation.input.overlay', () =>
+		// 弹层挂在输入框上方的 dock 槽：宽度与输入框一致，并与 TODO/队列等其他 dock 自动向上堆叠。
+		ctx.effect(() => ctx.slots.inject('conversation.input.dock', () =>
 			ctx.slots.register(
 				{
-					name: 'conversation.input.overlay',
-					id: 'btw-popup',
-					order: 60,
+					name: 'conversation.input.dock',
+					id: 'btw',
+					order: -10,
 					inject: sessionId => ({ sessionId }),
 				},
 				BtwPopup,
