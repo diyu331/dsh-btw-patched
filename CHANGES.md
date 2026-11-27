@@ -9,6 +9,44 @@
 - `0.1.3`：弹层可拖动（位置持久化、边界收敛）、可缩成一行并可还原；`/` 菜单里 `btw` 行前补小鲸鱼图标
 - `0.1.4`：去掉拖动；弹层改挂 `conversation.input.dock`，宽度与输入框一致并随窗口变化；收起/展开按钮移到 × 左边、与 × 同尺寸；与 TODO/队列 dock 自动堆叠
 - `0.1.5`：纵向自适应——按视口与 composer seat 实测高度压缩弹层，顶部不再被 TODO 顶出窗口；正文内部滚动，头部/按钮始终可见，空间恢复后自动长回
+- `0.2.0`：**侧问能看到主任务当前这一轮**——订阅 cordis `agent/assistant-stream`，按 session 累积正在生成的思考/正文/工具调用；另补「最近工具调用摘要」，修掉工具轨迹被 transcript 丢弃的问题（详见下节）
+
+## 0.2.0 — 侧问看得到「正在跑的这一轮」
+
+### 问题
+
+主任务还在思考/调工具时发起侧问，模型只能看到**上一条已完成**的消息，看不到当前这一轮
+的思维链与工具调用，回答因此答非所问（用户报障：「它并没有回答你刚刚思维链做了什么」）。
+
+### 根因
+
+`runSideQuestion()` 的上下文只来自 `agent.session.deriveMessages()`——那是**已落盘**的投影。
+agent-loop 把正在生成的这条 assistant 消息放在 `AssistantStreamAttempt` 里，直到 attempt
+结束才 `session.append('assistant/message')`，所以侧问永远差一条。
+
+旁证：`btw` 的 `buildTranscript()` 只取 `type:'text'` 的块，assistant 的 `tool-call` 块与
+`role:'tool'` 的结果消息被整段跳过——即使用户问「它干了什么」，历史里也没有工具轨迹。
+
+### 修复
+
+agent-loop 在整段生成期间把每个 chunk 广播到 cordis 事件 `agent/assistant-stream`
+（`{ agent, frame }`，frame 为 `start | chunk | end`），`dsh-api-session-controller` 正是靠它
+把流式文本送到浏览器。`lib/index.js` 订阅同一事件：
+
+- `ctx.on('agent/assistant-stream', observeAttemptFrame, { global: true })`：`start` 重置、
+  `chunk` 按 `block-start / text-delta / reasoning-delta / tool-call-delta` 累积、
+  `end` 标记结束；按 `agent.session.id` 分别保存，多会话/子代理不串。
+- `ctx.on('agent/disposed', …)` + `ctx.effect(…)` 清理，卸载即释放。
+- `buildLiveProgress()` 把这一轮拼成「【主任务当前这一轮：实时进度】」段落，超过 5 分钟
+  未更新自动失效。
+- `buildToolActivity()` 按 `toolCallId` 把 `tool-call` 与 `tool` 结果配对，给出最近 8 条
+  「调用 → 结果/失败原因」。
+- 默认 system prompt 同步改为「结合历史 + 最近工具调用 + 实时进度作答」。
+
+### 仍然看不到的
+
+工具**正在执行**的那几秒：结果要等 `tool` 消息落盘，此时侧问只能看到「已发起该调用」。
+下一次侧问就能看到结果——这是投影的固有边界，不打算用额外事件绕开。
 
 ## 一、根因
 

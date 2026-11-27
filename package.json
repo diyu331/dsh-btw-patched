@@ -1,7 +1,7 @@
 {
   "name": "dsh-btw-lite",
-  "version": "0.1.5",
-  "description": "DSH /btw side questions in a standalone popup, with local history and a right-sidebar log book. Fixed build: never writes custom session events, so sessions can no longer fail to load.",
+  "version": "0.2.0",
+  "description": "DSH /btw side questions in a standalone popup, with local history and a right-sidebar log book. 0.2.0: the side question now also receives the *live* progress of the running turn (streamed reasoning, text so far, tool calls) instead of only the completed history, plus a recent tool-activity summary.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/diyu331/dsh-btw-patched.git"
